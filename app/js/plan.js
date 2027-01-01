@@ -87,19 +87,19 @@ const EX_B = [
 ];
 // Oberkörper: Rucksack und Kettlebell, ohne Abstützen auf den Händen. Steht hinter den Beinübungen, damit gespeicherte Häkchen gültig bleiben.
 const UPPER_A = [
-  ['Bodendrücken mit Kettlebell', '3 × 8 je Seite', 'Auf dem Rücken liegen. Unterarm senkrecht, Handgelenk gerade.'],
-  ['Einarmiges Rudern mit Kettlebell', '3 × 10 je Seite', 'Freien Unterarm auf den Stuhl legen. Ellbogen zur Hüfte ziehen.'],
+  ['Bodendrücken mit Kettlebell', '3 × 8 je Seite', 'Auf dem Rücken liegen, Unterarm senkrecht. Zu schwer? Rucksack mit beiden Händen drücken.'],
+  ['Einarmiges Rudern mit Kettlebell', '3 × 10 je Seite', 'Freien Unterarm auf den Stuhl legen. Ellbogen zur Hüfte, 3 Sekunden ablassen.'],
   ['Y-T-W in Bauchlage', '2 × 8', 'Arme nacheinander als Y, T und W heben. Ohne Gewicht, langsam.'],
 ];
 const UPPER_B = [
-  ['Schulterdrücken mit Rucksack', '3 × 8', 'Seitlich mit beiden Händen halten. Bauch fest, kein Hohlkreuz.'],
-  ['Vorgebeugtes Rudern mit Rucksack', '3 × 10', 'Rücken gerade, Ellbogen nah am Körper nach hinten.'],
+  ['Schulterdrücken mit Rucksack', '3 × 8', 'Mit etwa 5 kg anfangen, beidhändig halten. Bauch fest, kein Hohlkreuz.'],
+  ['Vorgebeugtes Rudern mit Rucksack', '3 × 10', 'Mit etwa 8–10 kg anfangen. Rücken gerade, Ellbogen nah am Körper.'],
   ['Curl mit Kettlebell', '2 × 12', 'Mit beiden Händen seitlich am Griff fassen. Ellbogen bleiben am Körper.'],
 ];
-export const UPPER_NOTE = 'Nimm so viel Gewicht, dass am Satzende noch zwei saubere Wiederholungen gingen. Handgelenke bleiben gerade. Tut eine Übung weh, lass sie weg.';
+export const UPPER_NOTE = 'Am Satzende sollten noch zwei saubere Wiederholungen gehen. Klappen alle Sätze, nimm nächste Woche eine Wiederholung mehr, bis 15. Erst danach mehr Gewicht in den Rucksack. Handgelenke bleiben gerade. Tut eine Übung weh, lass sie weg.';
 /** Sätze einer Übung: leichte Wochen kürzen, erhöhen aber nie. */
 export const setsOf = (s, dose) => Math.min(parseInt(dose, 10), s.sets || 3);
-const LOAD = { base: 'Beine noch ohne Zusatzgewicht. Jede vierte Woche nur 2 Sätze.', build: 'Für die Beine Rucksack oder Kettlebell mit 5–8 kg dazu, wenn alle Sätze schmerzfrei klappen.', speed: 'Für die Beine Rucksack oder Kettlebell mit 8–12 kg, Wiederholungen bleiben gleich.', half: 'Gewicht halten, nur 2 Sätze. Das Laufen hat jetzt Vorrang.', taper: 'Nur 1–2 Sätze ohne Gewicht.' };
+const LOAD = { base: 'Beine noch ohne Zusatzgewicht. Jede vierte Woche nur 2 Sätze.', build: 'Für die Beine Rucksack mit 5–8 kg dazu, wenn alle Sätze schmerzfrei klappen.', speed: 'Für die Beine Rucksack mit 8–12 kg oder die Kettlebell (12 kg), Wiederholungen bleiben gleich.', half: 'Gewicht halten, nur 2 Sätze. Das Laufen hat jetzt Vorrang.', taper: 'Nur 1–2 Sätze ohne Gewicht.' };
 
 function strength(which, p, w) {
   return { type: 'strength', title: `Kraft ${which} zu Hause`, min: p.id === 'taper' ? 30 : 40, upper: p.id === 'taper' ? null : which === 'A' ? UPPER_A : UPPER_B, sets: (p.id === 'base' && w % 4 === 0) || w > 30 ? 2 : 3, exercises: which === 'A' ? EX_A : EX_B, note: LOAD[p.id], why: WHY.strength };
