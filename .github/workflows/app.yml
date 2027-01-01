@@ -56,6 +56,8 @@ jobs:
             push -qf https://github.com/${{ github.repository }}.git data
       - name: Seite zusammenstellen
         run: |
+          sed -i "s/rg-VERSION/rg-${GITHUB_SHA::7}/" app/sw.js
+          sed -i "s/const VERSION = 'VERSION'/const VERSION = '${GITHUB_SHA::7}'/" app/js/app.js
           mkdir -p app/data
           cp /tmp/data/activities.enc.json app/data/ 2>/dev/null || echo "Noch keine Strava-Daten"
       - uses: actions/configure-pages@v5

@@ -11,6 +11,7 @@ const DAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const fmt = (d, o = { day: 'numeric', month: 'short' }) => new Date(d + 'T12:00:00Z').toLocaleDateString('de-DE', { ...o, timeZone: 'UTC' });
 const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M5 13l4.5 4.5L19 7"/></svg>';
+const VERSION = 'VERSION'; // setzt der Workflow
 const TABS = ['today', 'plan', 'form', 'setup'];
 
 let tab = 'today', picked = null, editHr = false, strava = { status: 'loading', data: store.cached() };
@@ -219,7 +220,7 @@ function setupView() {
   <form class="card stack" id="key-form"><h2>Strava</h2><p>${status}</p><label class="field">Schlüssel (DATA_KEY)<input name="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(s.key)}"></label><button class="btn press">Speichern und laden</button><p class="small soft">Neue Läufe holt GitHub tagsüber etwa alle zwei Stunden. Der Schlüssel bleibt auf diesem iPhone.</p></form>
   <section class="card"><h2>Wann du aufhörst</h2><p style="margin-top:.5rem">Instabiles Gefühl im Knie, Schwellung, Blockieren oder Schmerz, der am nächsten Tag noch da ist: kein Lauf, sondern ärztlich abklären. Diese App ersetzt keine medizinische Beratung.</p></section>
   ${s.breaks.length ? `<section class="card"><h2>Eingetragene Pausen</h2>${s.breaks.map((b, i) => `<div class="line"><span>${REASON[b.reason]}<br><span class="small soft">${span(b)}</span></span><button class="link" data-unbreak="${i}" aria-label="Pause ${span(b)} löschen">Löschen</button></div>`).join('')}</section>` : ''}
-  ${s.maxHr && !editHr ? `<p class="small soft line"><span class="num">Maximalpuls ${s.maxHr}, Zone 2 ${z().lo}–${z().hi}</span><button class="link" data-edit-hr>Ändern</button></p>` : ''}</div>`;
+  ${s.maxHr && !editHr ? `<p class="small soft line"><span class="num">Maximalpuls ${s.maxHr}, Zone 2 ${z().lo}–${z().hi}</span><button class="link" data-edit-hr>Ändern</button></p>` : ''}<p class="small soft">Version ${VERSION}</p></div>`;
 }
 
 /* ---------- Blatt ---------- */
@@ -362,6 +363,8 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 render(true); refresh();
 if ('serviceWorker' in navigator) {
   // Neue Version sofort zeigen, aber nie mitten in einer Eingabe
-  if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (!sheet.open && !$('#player').open && !document.activeElement?.closest('form')) location.reload(); }, { once: true });
-  navigator.serviceWorker.register('sw.js');
+  if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (!sheet.open && !$('#player').open && !document.activeElement?.closest('form')) location.reload(); });
+  const reg = navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+  // iOS holt die App oft nur aus dem Hintergrund. Deshalb auch dann nach Updates suchen.
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.then((r) => r.update()).catch(() => {}); });
 }
