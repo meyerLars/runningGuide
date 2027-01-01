@@ -34,6 +34,17 @@ export function projection(acts, today) {
   }
   return best;
 }
+/** Erreichte Meilensteine und der jeweils nächste. */
+export function milestones(longest, total, best10) {
+  const list = [
+    ...[5, 10, 15, 18, 21].map((n) => ({ title: `${n} km am Stück`, have: longest, need: n })),
+    ...[50, 100, 250, 500, 750].map((n) => ({ title: `${n} km im Plan`, have: total, need: n })),
+    { title: '10 km unter 60 Minuten', have: best10 && best10 < 3600 ? 1 : 0, need: 1 },
+  ];
+  const done = list.filter((m) => m.have >= m.need), open = list.filter((m) => m.have < m.need);
+  const next = ['am Stück', 'im Plan'].map((k) => open.find((m) => m.title.endsWith(k))).filter(Boolean);
+  return { done, next };
+}
 export const clock = (s) => {
   s = Math.round(s);
   const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, r = String(s % 60).padStart(2, '0');

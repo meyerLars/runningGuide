@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PLAN, KM, START, RACE, WEEKS, isRun, sessionOn, weekOf } from '../app/js/plan.js';
+import { PLAN, KM, START, RACE, WEEKS, isRun, sessionOn, weekOf, adaptPlan, addDays, easeFrom } from '../app/js/plan.js';
+import { segments } from '../app/js/player.js';
 import { zones, zoneSplit, halfFrom10k, projection, clock } from '../app/js/metrics.js';
 
 const sum = (w) => KM[w - 1].reduce((a, b) => a + b);
@@ -39,4 +40,54 @@ test('Kennzahlen', () => {
   assert.deepEqual(zoneSplit([{ hist: { 127: 5, 128: 10, 149: 10, 150: 3 } }], z), { low: 5, in: 20, high: 3 });
   const runs = [{ type: 'Run', km: 5, sec: 1800, date: '2027-01-01' }, { type: 'Run', km: 2, sec: 400, date: '2027-01-01' }, { type: 'Ride', km: 20, sec: 2000, date: '2027-01-01' }];
   assert.equal(projection(runs, '2027-01-02').from.km, 5);
+});
+
+const days = (p) => p.flatMap((w) => w.days);
+test('Ohne Pause bleibt der Plan gleich', () => assert.deepEqual(adaptPlan([], START), PLAN));
+test('Kurze Krankheit: Pause, dann sieben Tage ohne Tempo, Umfang bleibt', () => {
+  const p = days(adaptPlan([{ from: '2027-07-05', to: '2027-07-06', reason: 'sick' }], '2027-07-07')), on = (d) => p.find((x) => x.date === d);
+  assert.ok(on('2027-07-06').paused);
+  assert.equal(on('2027-07-08').type, 'easy');
+  assert.equal(on('2027-07-08').km, sessionOn('2027-07-08').km);
+  assert.equal(on('2027-07-15').type, 'quality');
+});
+test('Zwei Wochen krank: weniger Umfang, kein Sprung, Renntag unverändert', () => {
+  const p = adaptPlan([{ from: '2027-06-07', to: '2027-06-20', reason: 'sick' }], '2027-06-21');
+  const long = p.map((w) => w.days[6]).filter((d) => d.date > '2027-06-20' && d.date < RACE);
+  assert.equal(long[0].km, 8); // 65 % von 12 km
+  for (let i = 1; i < long.length; i++) assert.ok(long[i].km - Math.max(...long.slice(0, i).map((d) => d.km)) <= 2.5, long[i].date);
+  for (const d of days(p)) { assert.ok(!isRun(d) || d.km <= sessionOn(d.date).km); for (const s of d.steps || []) assert.ok(s.min > 0); }
+  assert.deepEqual(p.at(-1).days[6], PLAN.at(-1).days[6]);
+});
+test('Laufende Pause zeigt ab morgen den Wiedereinstieg, Erledigtes bleibt stehen', () => {
+  const p = days(adaptPlan([{ from: '2027-01-11', reason: 'away' }], '2027-01-15', (s) => s.date === '2027-01-11'));
+  assert.equal(p.find((d) => d.date === '2027-01-11').type, 'strength');
+  assert.ok(p.find((d) => d.date === '2027-01-15').paused);
+  assert.ok(p.find((d) => d.date === '2027-01-17').changed);
+});
+test('Mehrere und frühe Pausen ergeben gültige Werte', () => {
+  for (const from of [addDays(START, -3), START, '2027-02-01', '2027-09-20']) for (const n of [0, 5, 10, 20, 40]) {
+    for (const d of days(adaptPlan([{ from, to: addDays(from, n), reason: 'sick' }, { from: addDays(from, n + 9), to: addDays(from, n + 12), reason: 'injury' }], from))) if (isRun(d)) assert.ok(d.km >= 2 && Number.isFinite(d.min), d.date);
+  }
+});
+
+test('Verschieben tauscht Tage, Pausen richten sich nach dem neuen Datum', () => {
+  const order = { 2: [0, 1, 6, 3, 4, 5, 2] }, w = adaptPlan([], START, undefined, { order })[1];
+  assert.equal(w.days[2].type, 'long'); assert.equal(w.days[2].date, '2027-01-13'); assert.equal(w.days[2].id, 'w2d6');
+  const p = adaptPlan([{ from: '2027-01-13', to: '2027-01-13', reason: 'away' }], '2027-01-14', undefined, { order })[1];
+  assert.ok(p.days[2].paused); assert.ok(!p.days[6].paused);
+});
+test('Zwei zu harte Läufe machen die nächste Woche leichter', () => {
+  const ease = easeFrom({ a: { v: 'hard', date: '2027-07-04' }, b: { v: 'ok', date: '2027-07-05' }, c: { v: 'hard', date: '2027-07-06' } });
+  assert.deepEqual(ease, [{ from: '2027-07-07', to: '2027-07-13' }]);
+  assert.deepEqual(easeFrom({ a: { v: 'hard', date: '2027-07-01' }, b: { v: 'hard', date: '2027-07-10' } }), []);
+  const s = days(adaptPlan([], '2027-07-07', undefined, { ease })).find((d) => d.date === '2027-07-08');
+  assert.equal(s.type, 'easy'); assert.ok(s.km < sessionOn('2027-07-08').km);
+});
+test('Geführte Abschnitte sind für alle Einheiten gültig', () => {
+  for (const s of days(PLAN).filter((d) => d.type !== 'rest')) for (const x of segments(s)) assert.ok(x.label && (x.sec > 0 || x.reps), s.id);
+  const walk = segments(sessionOn('2027-01-05'));
+  assert.equal(walk.reduce((a, x) => a + x.sec, 0), sessionOn('2027-01-05').min * 60);
+  assert.deepEqual([walk[1].label, walk[1].sec, walk[2].label, walk[2].sec], ['Laufen', 180, 'Gehen', 60]);
+  assert.equal(segments(sessionOn('2027-06-10')).filter((x) => x.label.includes('zügig')).length, 3);
 });

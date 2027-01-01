@@ -87,8 +87,8 @@ const EX_B = [
 ];
 const LOAD = { base: 'Ohne Zusatzgewicht. Jede vierte Woche nur 2 Sätze.', build: 'Rucksack mit 5–8 kg dazu, wenn alle Sätze schmerzfrei klappen.', speed: 'Rucksack mit 8–12 kg, Wiederholungen bleiben gleich.', half: 'Gewicht halten, nur 2 Sätze. Das Laufen hat jetzt Vorrang.', taper: 'Nur 1–2 Sätze ohne Gewicht.' };
 
-function strength(which, p) {
-  return { type: 'strength', title: `Kraft ${which} zu Hause`, min: 30, exercises: which === 'A' ? EX_A : EX_B, note: LOAD[p.id], why: WHY.strength };
+function strength(which, p, w) {
+  return { type: 'strength', title: `Kraft ${which} zu Hause`, min: 30, sets: (p.id === 'base' && w % 4 === 0) || w > 30 ? 2 : 3, exercises: which === 'A' ? EX_A : EX_B, note: LOAD[p.id], why: WHY.strength };
 }
 
 export function buildWeek(w) {
@@ -129,11 +129,11 @@ export function buildWeek(w) {
   } else sunday = run('long', 'Langer Lauf', sun, easySteps(w, sun, p.pace), WHY.long);
 
   const days = [
-    w === WEEKS ? rest() : strength('A', p),
+    w === WEEKS ? rest() : strength('A', p, w),
     easy(tue),
     w < 18 ? { type: 'bike', title: 'Rad oder Spaziergang', min: 40, optional: true, steps: [{ label: 'Locker bewegen', detail: 'Zone 1 bis untere Zone 2', min: 40, zone: 1 }], why: WHY.bike } : rest(),
     thursday,
-    w >= 38 ? rest('Kein Krafttraining mehr so kurz vor dem Rennen.') : strength('B', p),
+    w >= 38 ? rest('Kein Krafttraining mehr so kurz vor dem Rennen.') : strength('B', p, w),
     sat ? easy(sat, 'Kurzer lockerer Lauf') : rest(),
     sunday,
   ].map((s, i) => ({ ...s, id: `w${w}d${i}`, date: addDays(monday, i), week: w, day: i }));
@@ -143,3 +143,55 @@ export const PLAN = Array.from({ length: WEEKS }, (_, i) => buildWeek(i + 1));
 export const isRun = (s) => 'km' in s;
 export const weekOf = (date) => Math.floor(diffDays(START, date) / 7) + 1;
 export const sessionOn = (date) => PLAN[weekOf(date) - 1]?.days.find((d) => d.date === date);
+
+/** Macht aus einem Lauf einen lockeren mit höchstens `km` Kilometern. */
+function soften(s, km, walk, reason) {
+  const long = s.day === 6, dist = Math.min(km, s.km), steps = easySteps(walk ? Math.min(s.week, 8) : s.week, dist, phaseOf(s.week).pace);
+  return { ...s, type: long ? 'long' : 'easy', title: long ? 'Langer Lauf' : 'Lockerer Lauf', km: dist, steps, min: total(steps), why: `${reason} ${long ? WHY.long : WHY.easy}`, changed: true };
+}
+
+/** Zwei zu harte Läufe innerhalb von sieben Tagen: die nächsten sieben Tage werden leichter. */
+export function easeFrom(feel) {
+  const hard = Object.values(feel).filter((f) => f.v === 'hard').map((f) => f.date).sort(), out = [];
+  let first = null;
+  for (const d of hard) {
+    if (first && diffDays(first, d) < 7) { out.push({ from: addDays(d, 1), to: addDays(d, 7) }); first = null; } else first = d;
+  }
+  return out;
+}
+
+/** Regeln nach einer Pause: Startumfang, Tage ohne Tempo, ab wann wieder mit Gehpausen. */
+export function comeback(days, reason) {
+  const r = days <= 3 ? { start: 1, calm: 3 } : days <= 7 ? { start: 0.8, calm: 7 } : days <= 14 ? { start: 0.65, calm: 14 } : days <= 28 ? { start: 0.5, calm: 21 } : { start: 0.4, calm: 28 };
+  return { ...r, calm: reason === 'away' ? r.calm : Math.max(r.calm, 7), walk: days > 7 };
+}
+const STEP = 0.15; // Zuwachs pro Woche, gemessen am Umfang vor der Pause
+
+/**
+ * Plan mit eingerechneten Pausen. Der Renntag bleibt fest, Verpasstes wird nicht nachgeholt.
+ * breaks: [{ from, to, reason }], to fehlt bei einer laufenden Pause.
+ * keep(session): true, wenn die Einheit trotz Pause schon erledigt ist.
+ */
+export function adaptPlan(breaks, today, keep = () => false, { order = {}, ease = [] } = {}) {
+  // `day` bleibt die ursprüngliche Rolle der Einheit, `date` ist der Tag, an dem sie stattfindet.
+  const plan = PLAN.map((w) => ({ ...w, days: (order[w.n] || [0, 1, 2, 3, 4, 5, 6]).map((from, i) => ({ ...w.days[from], date: addDays(w.monday, i), ...(from !== i && { moved: true }) })) }));
+  const all = () => plan.flatMap((w) => w.days);
+  for (const b of [...breaks].sort((x, y) => x.from.localeCompare(y.from))) {
+    const to = b.to || (b.from > today ? b.from : today), length = diffDays(b.from, to) + 1, rule = comeback(length, b.reason), back = addDays(to, 1);
+    // Gewohnter Umfang je Wochentag: das Maximum der vier Wochen vor der Pause
+    const base = [0, 1, 2, 3, 4, 5, 6].map((day) => Math.max(0, ...all().filter((s) => s.day === day && isRun(s) && s.date < b.from && s.date >= addDays(b.from, -28)).map((s) => s.km)) || (day === 5 ? 3 : KM[0][{ 1: 0, 3: 1, 6: 3 }[day]] || 3));
+    for (const w of plan) w.days = w.days.map((s) => {
+      if (s.date >= b.from && s.date <= to) return s.type === 'rest' || keep(s) ? s : { id: s.id, date: s.date, week: s.week, day: s.day, type: 'rest', title: 'Pause', min: 0, paused: true, why: 'Wird nicht nachgeholt.' };
+      if (s.date < back || s.date === RACE) return s;
+      const since = diffDays(back, s.date), calm = since < rule.calm;
+      if (s.type === 'strength') return calm ? { ...s, note: 'Wiedereinstieg: nur 2 Sätze und ohne Zusatzgewicht.', sets: 2, changed: true } : s;
+      if (!isRun(s)) return s;
+      const cap = length <= 3 ? Infinity : base[s.day] * (rule.start + STEP * Math.floor(since / 7));
+      const hard = ['quality', 'race'].includes(s.type) || s.title === 'Locker mit Steigerungen', km = Math.max(2, Math.round(Math.min(s.km, cap) * 2) / 2);
+      if (km >= s.km && !(calm && hard)) return s;
+      return soften(s, km, rule.walk && calm, 'Angepasst nach deiner Pause.');
+    });
+  }
+  for (const e of ease) for (const w of plan) w.days = w.days.map((s) => (isRun(s) && s.date >= e.from && s.date <= e.to && s.date !== RACE ? soften(s, Math.max(2, Math.round(s.km * 1.6) / 2), false, 'Kürzer, weil dir zwei Läufe zu hart waren.') : s));
+  return plan;
+}

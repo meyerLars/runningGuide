@@ -6,7 +6,7 @@ Persönliche Lauf-App für den iPhone-Home-Bildschirm: 39 Wochen Training bis zu
 
 GitHub Actions startet tagsüber etwa alle zwei Stunden `scripts/strava_sync.py`. Das Skript holt neue Aktivitäten, verschlüsselt sie (AES-256-GCM) und veröffentlicht sie zusammen mit der App auf GitHub Pages. Entschlüsselt wird nur auf deinem Gerät. Orte, Routen und Namen von Aktivitäten werden nicht gespeichert.
 
-Abgehakte Einheiten, Maximalpuls und Knie-Angaben bleiben auf dem iPhone. Löschst du die App vom Home-Bildschirm, sind sie weg.
+Abgehakte Einheiten, Maximalpuls, Pausen, Rückmeldungen und Knie-Angaben bleiben auf dem iPhone. Löschst du die App vom Home-Bildschirm, sind sie weg.
 
 ## Einrichten
 
@@ -32,6 +32,7 @@ Die Werte gehören nie in eine Datei in diesem Repository.
 
 - GitHub schaltet geplante Abläufe in öffentlichen Repositories nach 60 Tagen ohne Aktivität ab. Unter *Actions* lässt sich der Ablauf wieder einschalten.
 - Strava hat eine neue API-Adresse angekündigt. Wenn sie gilt: unter *Settings → Secrets and variables → Actions → Variables* `STRAVA_API_BASE` setzen.
+- Pausen, verschobene Tage und Rückmeldungen verrechnet `adaptPlan` in `app/js/plan.js`. Der Renntag bleibt immer fest.
 - Der Plan steht in `app/js/plan.js`, die Kilometer pro Woche in der Tabelle `KM`.
 
 ## Entwickeln

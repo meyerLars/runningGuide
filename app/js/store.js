@@ -1,6 +1,6 @@
 // Alles Persönliche bleibt in localStorage auf diesem Gerät.
 const KEY = 'runningGuide.v1';
-const blank = { maxHr: null, key: '', done: {}, sets: {}, knee: {} };
+const blank = { maxHr: null, key: '', done: {}, sets: {}, knee: {}, breaks: [], order: {}, feel: {}, sound: true };
 let state = blank;
 try { state = { ...blank, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { /* Neustart mit leeren Daten */ }
 export const get = () => state;
