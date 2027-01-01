@@ -1,0 +1,69 @@
+name: Strava holen und App veröffentlichen
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 5-21/2 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: app
+  cancel-in-progress: false
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      HAS_KEYS: ${{ secrets.STRAVA_REFRESH_TOKEN != '' && secrets.DATA_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Bisherige verschlüsselte Daten laden
+        run: |
+          mkdir -p /tmp/data
+          if git ls-remote --exit-code origin data >/dev/null; then
+            git fetch --depth 1 origin data
+            git archive FETCH_HEAD | tar -x -C /tmp/data
+          fi
+      - name: Strava abfragen
+        id: sync
+        if: env.HAS_KEYS == 'true'
+        continue-on-error: true
+        env:
+          STRAVA_CLIENT_ID: ${{ secrets.STRAVA_CLIENT_ID }}
+          STRAVA_CLIENT_SECRET: ${{ secrets.STRAVA_CLIENT_SECRET }}
+          STRAVA_REFRESH_TOKEN: ${{ secrets.STRAVA_REFRESH_TOKEN }}
+          DATA_KEY: ${{ secrets.DATA_KEY }}
+          STRAVA_API_BASE: ${{ vars.STRAVA_API_BASE }}
+        run: |
+          pip install --quiet cryptography
+          python scripts/strava_sync.py /tmp/data
+      - name: Verschlüsselte Daten sichern
+        if: env.HAS_KEYS == 'true'
+        run: |
+          cd /tmp/data
+          ls *.enc.json >/dev/null 2>&1 || exit 0
+          rm -rf .git && git init -q -b data && git add *.enc.json
+          git -c user.name=sync -c user.email=sync@users.noreply.github.com commit -qm "Verschlüsselte Daten"
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 -w0)" \
+            push -qf https://github.com/${{ github.repository }}.git data
+      - name: Seite zusammenstellen
+        run: |
+          mkdir -p app/data
+          cp /tmp/data/activities.enc.json app/data/ 2>/dev/null || echo "Noch keine Strava-Daten"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: app
+      - id: deploy
+        uses: actions/deploy-pages@v4
+      - name: Strava-Fehler melden
+        if: steps.sync.outcome == 'failure'
+        run: echo "::error::Strava-Abruf fehlgeschlagen, siehe Schritt 'Strava abfragen'" && exit 1
