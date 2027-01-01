@@ -91,3 +91,11 @@ test('Geführte Abschnitte sind für alle Einheiten gültig', () => {
   assert.deepEqual([walk[1].label, walk[1].sec, walk[2].label, walk[2].sec], ['Laufen', 180, 'Gehen', 60]);
   assert.equal(segments(sessionOn('2027-06-10')).filter((x) => x.label.includes('zügig')).length, 3);
 });
+test('Oberkörper: an beiden Krafttagen, nicht kurz vor dem Rennen und nicht direkt nach einer Pause', () => {
+  const st = days(PLAN).filter((d) => d.type === 'strength');
+  for (const s of st) { assert.equal(s.upper?.length ?? 0, s.week >= 38 ? 0 : 3, s.id); assert.equal(s.min, s.upper ? 40 : 30); }
+  const count = (s, n) => segments(s).filter((x) => x.label === n).length, full = st.find((s) => s.sets === 3), light = st.find((s) => s.sets === 2 && s.upper && s.day === full.day);
+  assert.equal(count(full, 'Y-T-W in Bauchlage'), 2); assert.equal(count(full, 'Einarmiges Rudern mit Kettlebell'), 3); assert.equal(count(light, 'Einarmiges Rudern mit Kettlebell'), 2);
+  const back = days(adaptPlan([{ from: '2027-02-01', to: '2027-02-10', reason: 'sick' }], '2027-02-11')).find((d) => d.date === '2027-02-12');
+  assert.equal(back.upper, null); assert.equal(back.min, 30);
+});

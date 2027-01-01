@@ -1,4 +1,4 @@
-import { PLAN, START, RACE, WEEKS, PHASES, addDays, diffDays, weekOf, isRun, adaptPlan, comeback, easeFrom } from './plan.js';
+import { PLAN, START, RACE, WEEKS, PHASES, addDays, diffDays, weekOf, isRun, adaptPlan, comeback, easeFrom, setsOf, UPPER_NOTE } from './plan.js';
 import { zones, zoneSplit, efficiency, projection, halfFrom10k, isRunAct, milestones, clock, num } from './metrics.js';
 import * as store from './store.js';
 import { play } from './player.js';
@@ -45,7 +45,7 @@ const stepBar = (steps) => `<div class="bar" aria-hidden="true">${steps.map((s, 
 /** Knie-Ampel: Gelb nimmt Stöße raus, Rot streicht das Training. */
 function adapted(s, knee) {
   if (!knee || knee === 'ok' || s.type === 'rest' || s.date !== today()) return s;
-  if (knee === 'pain') return { ...s, type: 'rest', title: 'Heute Pause', min: 0, km: undefined, steps: null, exercises: null, swapped: true, why: 'Bei Schmerz, Schwellung oder Instabilität kein Training. Nichts nachholen.' };
+  if (knee === 'pain') return { ...s, type: 'rest', title: 'Heute Pause', min: 0, km: undefined, steps: null, exercises: null, upper: null, swapped: true, why: 'Bei Schmerz, Schwellung oder Instabilität kein Training. Nichts nachholen.' };
   if (isRun(s)) return { ...s, type: 'bike', title: 'Rad statt Lauf', min: 30, km: undefined, swapped: true, why: 'Gleicher Reiz für die Ausdauer, ohne Stöße aufs Knie.', steps: [{ label: 'Locker radeln', detail: 'Leichter Gang, hohe Frequenz. Wenn es zieht, aufhören.', min: 30, zone: 2 }] };
   return s;
 }
@@ -229,13 +229,13 @@ function openSheet(date) {
   if (!s || s.type === 'rest') return;
   const fuel = (s.type === 'long' && s.min >= 75) || s.date === RACE;
   const sets = store.get().sets[s.id] || [];
-  $('.sheet-body').innerHTML = `<button class="grab" data-close aria-label="Schließen"></button><p class="soft">${fmt(s.date, { weekday: 'long', day: 'numeric', month: 'long' })}</p><h1 id="sheet-title">${s.title}</h1><p style="margin:.75rem 0 1rem">${s.why}</p>
+  const exRow = (off) => ([n, r, h], k) => { const i = off + k; return `<button class="ex press" role="checkbox" aria-checked="${!!sets[i]}" data-set="${i}"><span class="tick">${CHECK}</span><span><span style="display:flex;justify-content:space-between;gap:1rem"><strong>${n}</strong><span class="num" style="white-space:nowrap">${r.replace(/^\d+/, setsOf(s, r))}</span></span><span class="small soft">${h}</span></span></button>`; };
+  $('.sheet-body').innerHTML = `<button class="grab" data-close aria-label="Schließen"></button><p class="soft">${fmt(s.date, { weekday: 'long', day: 'numeric', month: 'long' })}</p><h1 id="sheet-title">${s.title}</h1><p style="margin:.75rem 0 1rem">${s.why}</p>${s.date === RACE || isDone(s) ? '' : `<button class="btn plain press" data-move="${s.id}" style="margin-bottom:1rem">Auf anderen Tag verschieben</button>`}
   ${s.steps ? `${stepBar(s.steps)}<ol class="steps" style="margin-top:.75rem">${s.steps.map((x, i) => `<li class="z${x.zone}" style="--i:${i}"><div><h3>${x.label}</h3><p class="small soft">${x.detail}</p>${store.get().maxHr && x.zone <= 2 ? `<p class="small num"><strong>Puls ${pulse(x.zone)}</strong></p>` : ''}</div><span class="num">${x.min} min</span></li>`).join('')}</ol>` : ''}
-  ${s.exercises ? `<p class="note small">${s.note}</p>${s.exercises.map(([n, r, h], i) => `<button class="ex press" role="checkbox" aria-checked="${!!sets[i]}" data-set="${i}"><span class="tick">${CHECK}</span><span><span style="display:flex;justify-content:space-between;gap:1rem"><strong>${n}</strong><span class="num" style="white-space:nowrap">${r.replace(/^\d+/, s.sets || 3)}</span></span><span class="small soft">${h}</span></span></button>`).join('')}<p class="small soft">Leichtes Ziehen bis 2 von 10 ist in Ordnung. Darüber: Übung weglassen.</p>` : ''}
+  ${s.exercises ? `<p class="note small">${s.note}</p>${s.exercises.map(exRow(0)).join('')}${s.upper ? `<h2 style="margin-top:1.25rem">Oberkörper</h2><p class="small soft">${UPPER_NOTE}</p>${s.upper.map(exRow(s.exercises.length)).join('')}` : ''}<p class="small soft">Leichtes Ziehen bis 2 von 10 ist in Ordnung. Darüber: Übung weglassen.</p>` : ''}
   ${fuel ? `<p class="note small"><strong>Verpflegung:</strong> Alle 30 Minuten etwa 20–30 g Kohlenhydrate, zum Beispiel ein Gel, und dazu Wasser. ${s.date === RACE ? 'Nimm nur, was du im Training getestet hast.' : 'Übe das jetzt, nicht erst in Köln.'}</p>` : ''}
   ${s.date === RACE || isDone(s) ? '' : '<button class="btn go press" data-play style="margin-top:1rem">Geführt starten</button>'}${isRun(raw) && !s.swapped && s.date !== RACE && !isDone(s) ? '<p class="small soft" style="margin-top:.5rem">Der Timer braucht einen eingeschalteten Bildschirm. Den Lauf selbst zeichnest du weiter mit der Uhr auf. Die Intervalle kannst du dort auch als eigenes Training anlegen.</p>' : ''}
-  <button class="btn press ${isDone(s) ? 'done' : 'plain'}" data-done="${s.id}" style="margin-top:1rem">${isDone(s) ? 'Erledigt. Zurücknehmen?' : 'Als erledigt abhaken'}</button>${isRun(s) && !s.swapped ? feelRow(s) : ''}
-  ${s.date === RACE || isDone(s) ? '' : `<button class="link" data-move="${s.id}" style="display:block;margin:.5rem auto 0">Auf anderen Tag verschieben</button>`}`;
+  <button class="btn press ${isDone(s) ? 'done' : 'plain'}" data-done="${s.id}" style="margin-top:1rem">${isDone(s) ? 'Erledigt. Zurücknehmen?' : 'Als erledigt abhaken'}</button>${isRun(s) && !s.swapped ? feelRow(s) : ''}`;
   sheet.dataset.id = s.id;
   sheet.scrollTop = 0; sheet.style.translate = '';
   if (!sheet.open) sheet.showModal();

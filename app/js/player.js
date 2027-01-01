@@ -1,12 +1,14 @@
 // Geführtes Training: zerlegt eine Einheit in Abschnitte und zählt sie herunter.
+import { setsOf } from './plan.js';
+
 const REST = 45;
 
 /** Abschnitte { label, hint, sec, tone }. Ohne sec geht es per Tippen weiter. */
 export function segments(s) {
   const out = [], add = (label, hint, sec, tone) => out.push({ label, hint, sec, tone });
   if (s.exercises) {
-    for (const [name, dose, hint] of s.exercises) {
-      const n = s.sets || 3, [, amount, unit] = dose.match(/× (\d+)( s)?/), sides = dose.includes('je Seite');
+    for (const [name, dose, hint] of [...s.exercises, ...(s.upper || [])]) {
+      const n = setsOf(s, dose), [, amount, unit] = dose.match(/× (\d+)( s)?/), sides = dose.includes('je Seite');
       for (let i = 1; i <= n; i++) {
         const set = `Satz ${i} von ${n}`;
         if (unit) for (const side of sides ? [', links', ', rechts'] : ['']) add(name + side, `${set}. ${hint}`, +amount, 'work');

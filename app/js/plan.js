@@ -85,10 +85,24 @@ const EX_B = [
   ['Seitstütz', '3 × 20 s je Seite', 'Auf den Knien, wenn es sonst wackelt.'],
   ['Dead Bug', '3 × 8 je Seite', 'Unterer Rücken bleibt am Boden.'],
 ];
-const LOAD = { base: 'Ohne Zusatzgewicht. Jede vierte Woche nur 2 Sätze.', build: 'Rucksack mit 5–8 kg dazu, wenn alle Sätze schmerzfrei klappen.', speed: 'Rucksack mit 8–12 kg, Wiederholungen bleiben gleich.', half: 'Gewicht halten, nur 2 Sätze. Das Laufen hat jetzt Vorrang.', taper: 'Nur 1–2 Sätze ohne Gewicht.' };
+// Oberkörper: Rucksack und Kettlebell, ohne Abstützen auf den Händen. Steht hinter den Beinübungen, damit gespeicherte Häkchen gültig bleiben.
+const UPPER_A = [
+  ['Bodendrücken mit Kettlebell', '3 × 8 je Seite', 'Auf dem Rücken liegen. Unterarm senkrecht, Handgelenk gerade.'],
+  ['Einarmiges Rudern mit Kettlebell', '3 × 10 je Seite', 'Freien Unterarm auf den Stuhl legen. Ellbogen zur Hüfte ziehen.'],
+  ['Y-T-W in Bauchlage', '2 × 8', 'Arme nacheinander als Y, T und W heben. Ohne Gewicht, langsam.'],
+];
+const UPPER_B = [
+  ['Schulterdrücken mit Rucksack', '3 × 8', 'Seitlich mit beiden Händen halten. Bauch fest, kein Hohlkreuz.'],
+  ['Vorgebeugtes Rudern mit Rucksack', '3 × 10', 'Rücken gerade, Ellbogen nah am Körper nach hinten.'],
+  ['Curl mit Kettlebell', '2 × 12', 'Mit beiden Händen seitlich am Griff fassen. Ellbogen bleiben am Körper.'],
+];
+export const UPPER_NOTE = 'Nimm so viel Gewicht, dass am Satzende noch zwei saubere Wiederholungen gingen. Handgelenke bleiben gerade. Tut eine Übung weh, lass sie weg.';
+/** Sätze einer Übung: leichte Wochen kürzen, erhöhen aber nie. */
+export const setsOf = (s, dose) => Math.min(parseInt(dose, 10), s.sets || 3);
+const LOAD = { base: 'Beine noch ohne Zusatzgewicht. Jede vierte Woche nur 2 Sätze.', build: 'Für die Beine Rucksack oder Kettlebell mit 5–8 kg dazu, wenn alle Sätze schmerzfrei klappen.', speed: 'Für die Beine Rucksack oder Kettlebell mit 8–12 kg, Wiederholungen bleiben gleich.', half: 'Gewicht halten, nur 2 Sätze. Das Laufen hat jetzt Vorrang.', taper: 'Nur 1–2 Sätze ohne Gewicht.' };
 
 function strength(which, p, w) {
-  return { type: 'strength', title: `Kraft ${which} zu Hause`, min: 30, sets: (p.id === 'base' && w % 4 === 0) || w > 30 ? 2 : 3, exercises: which === 'A' ? EX_A : EX_B, note: LOAD[p.id], why: WHY.strength };
+  return { type: 'strength', title: `Kraft ${which} zu Hause`, min: p.id === 'taper' ? 30 : 40, upper: p.id === 'taper' ? null : which === 'A' ? UPPER_A : UPPER_B, sets: (p.id === 'base' && w % 4 === 0) || w > 30 ? 2 : 3, exercises: which === 'A' ? EX_A : EX_B, note: LOAD[p.id], why: WHY.strength };
 }
 
 export function buildWeek(w) {
@@ -184,7 +198,7 @@ export function adaptPlan(breaks, today, keep = () => false, { order = {}, ease 
       if (s.date >= b.from && s.date <= to) return s.type === 'rest' || keep(s) ? s : { id: s.id, date: s.date, week: s.week, day: s.day, type: 'rest', title: 'Pause', min: 0, paused: true, why: 'Wird nicht nachgeholt.' };
       if (s.date < back || s.date === RACE) return s;
       const since = diffDays(back, s.date), calm = since < rule.calm;
-      if (s.type === 'strength') return calm ? { ...s, note: 'Wiedereinstieg: nur 2 Sätze und ohne Zusatzgewicht.', sets: 2, changed: true } : s;
+      if (s.type === 'strength') return calm ? { ...s, note: 'Wiedereinstieg: nur 2 Sätze und ohne Zusatzgewicht. Der Oberkörper-Teil fällt noch weg.', sets: 2, min: 30, upper: null, changed: true } : s;
       if (!isRun(s)) return s;
       const cap = length <= 3 ? Infinity : base[s.day] * (rule.start + STEP * Math.floor(since / 7));
       const hard = ['quality', 'race'].includes(s.type) || s.title === 'Locker mit Steigerungen', km = Math.max(2, Math.round(Math.min(s.km, cap) * 2) / 2);
