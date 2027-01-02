@@ -4,7 +4,9 @@ const blank = { maxHr: null, key: '', done: {}, sets: {}, knee: {}, breaks: [], 
 let state = blank;
 try { state = { ...blank, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { /* Neustart mit leeren Daten */ }
 export const get = () => state;
-export function set(patch) { state = { ...state, ...patch }; localStorage.setItem(KEY, JSON.stringify(state)); }
+let changed = () => {};
+export const onChange = (fn) => { changed = fn; };
+export function set(patch) { state = { ...state, ...patch }; localStorage.setItem(KEY, JSON.stringify(state)); changed(); }
 
 const CACHE = 'runningGuide.strava';
 export function cached() { try { return JSON.parse(localStorage.getItem(CACHE)); } catch { return null; } }

@@ -99,3 +99,12 @@ test('Oberkörper: an beiden Krafttagen, nicht kurz vor dem Rennen und nicht dir
   const back = days(adaptPlan([{ from: '2027-02-01', to: '2027-02-10', reason: 'sick' }], '2027-02-11')).find((d) => d.date === '2027-02-12');
   assert.equal(back.upper, null); assert.equal(back.min, 30);
 });
+test('Widget: nur Plandaten, Basisdatei aktuell, sechs Wochen ab Montag', async () => {
+  const { readFileSync } = await import('node:fs'), { widgetData, baseData } = await import('../app/js/widget-data.js');
+  assert.equal(readFileSync(new URL('../app/widget.json', import.meta.url), 'utf8'), JSON.stringify(baseData()), 'node scripts/widget_base.mjs ausführen');
+  const p = adaptPlan([{ from: '2027-01-12', to: '2027-01-14', reason: 'sick' }], '2027-01-12'), w = widgetData(days(p), '2027-01-13', (s) => s.date === '2027-01-11');
+  assert.equal(w.days.length, 42); assert.equal(w.days[0][0], '2027-01-11'); assert.equal(w.days[0][6], 1); assert.equal(w.days[1][2], 'Pause');
+  for (const d of baseData().days) { assert.ok(d[2].length <= 15, d[2]); assert.ok(d[5].length <= 27, d[5]); }
+  assert.ok(!/krank|sick|puls|knie/i.test(JSON.stringify(w)));
+  assert.equal(widgetData(days(PLAN), '2027-01-01', () => false).days[0][0], START);
+});

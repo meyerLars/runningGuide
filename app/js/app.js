@@ -2,6 +2,8 @@ import { PLAN, START, RACE, WEEKS, PHASES, addDays, diffDays, weekOf, isRun, ada
 import { zones, zoneSplit, efficiency, projection, halfFrom10k, isRunAct, milestones, clock, num } from './metrics.js';
 import * as store from './store.js';
 import { play } from './player.js';
+import * as sync from './sync.js';
+import { widgetData } from './widget-data.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -218,6 +220,7 @@ function setupView() {
   ${!s.maxHr || editHr ? `<form class="card stack" id="hr-form"><h2>Maximalpuls</h2><label class="field">Schläge pro Minute<input name="hr" type="number" inputmode="numeric" min="150" max="230" required value="${s.maxHr || ''}"></label>
   <p class="small soft">Nimm den höchsten Wert aus einem wirklich harten Lauf. Die Uhr am Handgelenk liegt manchmal daneben, deshalb zählt zusätzlich: In Zone 2 kannst du in ganzen Sätzen sprechen.</p><button class="btn press">Speichern</button></form>` : ''}
   <form class="card stack" id="key-form"><h2>Strava</h2><p>${status}</p><label class="field">Schlüssel (DATA_KEY)<input name="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(s.key)}"></label><button class="btn press">Speichern und laden</button><p class="small soft">Neue Läufe holt GitHub tagsüber etwa alle zwei Stunden. Der Schlüssel bleibt auf diesem iPhone.</p></form>
+  ${widgetCard()}
   <section class="card"><h2>Wann du aufhörst</h2><p style="margin-top:.5rem">Instabiles Gefühl im Knie, Schwellung, Blockieren oder Schmerz, der am nächsten Tag noch da ist: kein Lauf, sondern ärztlich abklären. Diese App ersetzt keine medizinische Beratung.</p></section>
   ${s.breaks.length ? `<section class="card"><h2>Eingetragene Pausen</h2>${s.breaks.map((b, i) => `<div class="line"><span>${REASON[b.reason]}<br><span class="small soft">${span(b)}</span></span><button class="link" data-unbreak="${i}" aria-label="Pause ${span(b)} löschen">Löschen</button></div>`).join('')}</section>` : ''}
   ${s.maxHr && !editHr ? `<p class="small soft line"><span class="num">Maximalpuls ${s.maxHr}, Zone 2 ${z().lo}–${z().hi}</span><button class="link" data-edit-hr>Ändern</button></p>` : ''}<p class="small soft">Version ${VERSION}</p></div>`;
@@ -295,7 +298,15 @@ function go(next) {
   const swap = () => { tab = next; render(true); scrollTo(0, 0); if (tab === 'plan' && weekOf(today()) > 2) $(`#wk${weekOf(today())}`)?.scrollIntoView({ block: 'center' }); view.focus({ preventScroll: true }); };
   document.startViewTransition && !calm.matches ? document.startViewTransition(swap) : swap();
 }
-async function refresh() { strava = await store.loadStrava(); if (!sheet.open && !view.contains(document.activeElement?.closest('input'))) render(); }
+const forWidget = () => widgetData(plan().flatMap((w) => w.days).map((s) => adapted(s, store.get().knee[today()])), today(), isDone);
+store.onChange(() => sync.push(forWidget));
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') sync.push(forWidget, true); });
+function widgetCard() {
+  const w = sync.info(), when = w.at && new Date(w.at).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
+  if (w.on) return `<section class="card stack"><h2>Widget</h2><p>${w.error ? `<strong>Nicht gesendet.</strong> ${w.error}` : 'Verbunden. Änderungen gehen automatisch ans Widget.'}</p><p class="small soft">Zuletzt gesendet: ${when}</p><label class="field">Kennung fürs Widget<input id="gist-id" readonly value="${esc(w.id)}"></label><button class="btn press" data-copy-id>Kennung kopieren</button><button class="link" data-unsync>Verbindung trennen</button></section>`;
+  return `<form class="card stack" id="sync-form"><h2>Widget</h2><p>Zeigt die Einheit des Tages auf dem Home-Bildschirm und übernimmt Änderungen aus der App.</p><p class="small"><a href="https://github.com/settings/tokens/new?scopes=gist&description=Lauf-Widget" target="_blank" rel="noopener">GitHub-Token erstellen</a>: nur „gist“ angehakt lassen, Ablaufdatum nach dem Rennen wählen, kopieren und hier einfügen.</p><label class="field">Token<input name="token" type="password" required autocomplete="off" autocapitalize="off" spellcheck="false"></label><p class="small" id="sync-error" role="alert"></p><button class="btn press">Verbinden</button><p class="small soft">Gesendet werden nur Tag, Titel, Strecke, Dauer und ob du fertig bist. Wer die Kennung kennt, kann das lesen. Puls, Knie und Gründe für Pausen bleiben auf dem iPhone.</p></form>`;
+}
+async function refresh() { strava = await store.loadStrava(); sync.push(forWidget); if (!sheet.open && !view.contains(document.activeElement?.closest('input'))) render(); }
 
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button');
@@ -329,6 +340,8 @@ document.addEventListener('click', (e) => {
     store.set({ breaks: store.get().breaks.flatMap((x) => (x !== b ? [x] : b.from > to ? [] : [{ ...b, to }])) });
     render(); scrollTo({ top: 0 }); $('#live').textContent = 'Pause beendet, Plan angepasst';
   } else if (d.unbreak) { store.set({ breaks: store.get().breaks.filter((_, i) => i !== +d.unbreak) }); render(); $('#live').textContent = 'Pause gelöscht'; }
+  else if ('copyId' in d) { const i = $('#gist-id'); i.select(); navigator.clipboard?.writeText(i.value).then(() => { b.textContent = 'Kopiert'; }).catch(() => {}); }
+  else if ('unsync' in d) { if (confirm('Verbindung zum Widget trennen? Das Widget zeigt dann keine Änderungen mehr.')) { sync.disconnect(); render(); } }
   else if ('editHr' in d) { editHr = true; render(); $('#hr-form input').focus(); }
   else if (d.knee) { const k = { ...store.get().knee }; k[today()] === d.knee ? delete k[today()] : (k[today()] = d.knee); store.set({ knee: k }); render(); $(`[data-knee="${d.knee}"]`).focus({ preventScroll: true }); }
   else if (d.set) {
@@ -352,6 +365,10 @@ document.addEventListener('submit', (e) => {
     const b = { reason: f.get('reason'), from: f.get('from'), to: f.get('to') || null };
     if (b.to && b.to < b.from) { $('#break-error').textContent = '„Bis“ liegt vor „Von“.'; return; }
     addBreak(b); sheet.close(); $('#live').textContent = 'Plan angepasst';
+  }
+  else if (e.target.id === 'sync-form') {
+    const form = e.target, btn = $('button', form); btn.disabled = true; btn.textContent = 'Verbinde …'; $('#sync-error').textContent = '';
+    sync.connect(f.get('token').trim(), forWidget()).then(() => { render(); $('#live').textContent = 'Widget verbunden'; }, (err) => { btn.disabled = false; btn.textContent = 'Verbinden'; if (form.isConnected) $('#sync-error').textContent = err.message; });
   }
   else { store.set({ key: f.get('key').trim() }); document.activeElement?.blur(); strava = { status: 'loading', data: null }; render(); refresh(); }
 });

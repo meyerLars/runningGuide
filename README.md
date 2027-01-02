@@ -44,3 +44,7 @@ pip install cryptography && python3 tests/test_sync.py
 ```
 
 Schrift: Archivo, SIL Open Font License (`app/fonts/OFL.txt`).
+
+## Widget
+
+Unter *Setup → Widget* verbindet ein GitHub-Token (nur Recht „gist“) die App mit einem nicht gelisteten Gist. Dort landen Tag, Titel, Strecke, Dauer und „erledigt“ für sechs Wochen, keine Gesundheitsangaben. Das Widget liest diese Datei. Nach Änderungen am Plan: `node scripts/widget_base.mjs`.
